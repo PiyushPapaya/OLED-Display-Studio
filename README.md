@@ -171,6 +171,9 @@ these colours, so you can plan for the line between them.
 
 **Can I use it on an iPhone?** Drawing, importing and exporting should work, but Bluetooth does not, because Safari has no Web Bluetooth.
 
+**Is there a finished project for such a display?** [Claude Usage Display](https://github.com/PiyushPapaya/Claude-Usage-Display) is a desk gadget
+that shows Claude usage limits on one.
+
 ## Contributing
 
 Bug reports, new examples and pull requests are welcome. An example is one function in `src/examples.js` that returns up to 60 frames.
