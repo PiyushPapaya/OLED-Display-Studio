@@ -1,2 +1,6 @@
 oled_display_studio/
+test/
+docs/
 *.ino
+*.md
+NOTICE
