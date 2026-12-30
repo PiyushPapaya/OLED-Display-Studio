@@ -1,9 +1,28 @@
 import { FRAME_BYTES, MAX_FRAMES } from './bitmap.js';
 
 const VERSION = 1;
+const MAX_BYTES = 4 + MAX_FRAMES * FRAME_BYTES;
+
+// Safari cannot loop over a stream directly.
+async function* readChunks(stream) {
+  const reader = stream.getReader();
+  try {
+    for (let step = await reader.read(); !step.done; step = await reader.read()) yield step.value;
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
 
 async function pipe(bytes, stream) {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  const out = new Uint8Array(MAX_BYTES);
+  let length = 0;
+  // Stops as soon as there is too much, because a short link can unpack to gigabytes.
+  for await (const chunk of readChunks(new Blob([bytes]).stream().pipeThrough(stream))) {
+    if (length + chunk.length > MAX_BYTES) throw new Error('This link holds too much data.');
+    out.set(chunk, length);
+    length += chunk.length;
+  }
+  return out.slice(0, length);
 }
 
 // Animations become short enough for a link because each frame is stored as the

@@ -73,6 +73,9 @@ test('an exported GIF reads back as the same frames', () => {
 
 test('broken GIFs give an error', () => {
   assert.throws(() => parseGif(new Uint8Array(20)), /not a GIF/);
+  const huge = encodeGif([noise(5)], 60);
+  huge.fill(255, 6, 10);
+  assert.throws(() => parseGif(huge), /too large/);
 });
 
 test('a share link brings back the project, and a damaged one is refused', async () => {
@@ -81,6 +84,12 @@ test('a share link brings back the project, and a damaged one is refused', async
   assert.match(text, /^[\w-]+$/);
   assert.deepEqual(await decodeProject(text), project);
   await assert.rejects(decodeProject(text.slice(0, 40)));
+});
+
+test('a link that unpacks to far too much is refused', async () => {
+  const stream = new Blob([new Uint8Array(5_000_000)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const bomb = Buffer.from(await new Response(stream).arrayBuffer()).toString('base64url');
+  await assert.rejects(decodeProject(bomb), /too much/);
 });
 
 test('the simulated board plays what was sent', async () => {

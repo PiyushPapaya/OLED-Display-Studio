@@ -1,11 +1,17 @@
 import { WIDTH, HEIGHT, getPixel } from './bitmap.js';
 
+const MAX_PIXELS = 4096 * 4096;
+
 // Reads the structure of a GIF without unpacking the pixels yet.
 export function parseGif(bytes) {
   const header = String.fromCharCode(...bytes.subarray(0, 6));
   if (header !== 'GIF87a' && header !== 'GIF89a') throw new Error('This is not a GIF file.');
   const u16 = (i) => bytes[i] | (bytes[i + 1] << 8);
   const gif = { width: u16(6), height: u16(8), frames: [] };
+  const checkSize = ({ width, height }) => {
+    if (width * height > MAX_PIXELS) throw new Error('This GIF is too large.');
+  };
+  checkSize(gif);
   let pos = 13;
   const readPalette = (flags) => {
     if (!(flags & 0x80)) return null;
@@ -33,6 +39,7 @@ export function parseGif(bytes) {
       skipBlocks();
     } else if (type === 0x2c) {
       const frame = { x: u16(pos), y: u16(pos + 2), width: u16(pos + 4), height: u16(pos + 6), ...control };
+      checkSize(frame);
       const flags = bytes[pos + 8];
       pos += 9;
       frame.interlaced = Boolean(flags & 0x40);

@@ -55,7 +55,7 @@ let connected = false;
 const frame = () => project.frames[index];
 const bitmaps = () => project.frames.map((f) => f.bits);
 
-function change(next, { at = index, key = null } = {}) {
+function change(next, { at = index, key = null, keep = true } = {}) {
   if (!key || key !== lastChange) {
     past.push({ project, index });
     if (past.length > 200) past.shift();
@@ -63,7 +63,7 @@ function change(next, { at = index, key = null } = {}) {
   lastChange = key;
   future = [];
   show(next, at);
-  save();
+  if (keep) save();
 }
 
 function show(next, at) {
@@ -89,9 +89,10 @@ function replaceFrame(bits) {
 let saveTimer;
 function save() {
   clearTimeout(saveTimer);
+  const current = { frames: bitmaps(), delay: project.delay };
   saveTimer = setTimeout(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY, await encodeProject({ frames: bitmaps(), delay: project.delay }));
+      localStorage.setItem(STORAGE_KEY, await encodeProject(current));
     } catch {
       // Storage can be full or blocked. The studio works without it.
     }
@@ -717,10 +718,9 @@ $('examplesPopover').addEventListener('beforetoggle', (event) => {
   });
 });
 
-function loadExample(id) {
+function loadExample(id, options) {
   const { delay, make } = EXAMPLES[id];
-  change({ frames: make().map((bits) => ({ bits })), delay }, { at: 0 });
-  setPlaying(true);
+  open({ frames: make(), delay }, options);
 }
 
 function download(name, content, type) {
@@ -764,16 +764,17 @@ $('shareBtn').onclick = async () => {
   }
 };
 
+// What a link opens is not saved until it is edited, so it cannot overwrite the user's own drawing.
 async function openFromAddress() {
   const params = new URLSearchParams(location.hash.slice(1));
   const example = params.get('example');
   if (Object.hasOwn(EXAMPLES, example ?? '')) {
-    loadExample(example);
+    loadExample(example, { keep: false });
     return true;
   }
   if (!params.has('a')) return false;
   try {
-    open(await decodeProject(params.get('a')));
+    open(await decodeProject(params.get('a')), { keep: false });
     return true;
   } catch {
     toast('This link is damaged or incomplete. Ask for it again.');
@@ -781,8 +782,8 @@ async function openFromAddress() {
   }
 }
 
-function open({ frames, delay }) {
-  change({ frames: frames.map((bits) => ({ bits })), delay }, { at: 0 });
+function open({ frames, delay }, options) {
+  change({ frames: frames.map((bits) => ({ bits })), delay }, { at: 0, ...options });
   setPlaying(true);
 }
 
@@ -852,11 +853,14 @@ async function start() {
   renderAll();
   pickColor(COLORS[savedColor] ? savedColor : color);
   new ResizeObserver(fitStage).observe($('canvasArea'));
-  if (!(await openFromAddress())) {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    await decodeProject(saved ?? '').then(open).catch(() => loadExample('eyes'));
+  const saved = await decodeProject(localStorage.getItem(STORAGE_KEY) ?? '').catch(() => null);
+  if (saved) open(saved, { keep: false });
+  past = []; // Undo goes back to the saved drawing, but not to the empty one before it.
+  const opened = await openFromAddress();
+  if (!saved) {
+    if (!opened) loadExample('eyes', { keep: false });
+    past = [];
   }
-  past = []; // What was loaded at the start is not a change to undo.
   renderControls();
   requestAnimationFrame(tick);
   send();
